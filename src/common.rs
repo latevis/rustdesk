@@ -2516,6 +2516,11 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
+    load_custom_client_file();
+    apply_builtin_server_config();
+}
+
+fn load_custom_client_file() {
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2535,6 +2540,45 @@ pub fn load_custom_client() {
         };
         read_custom_client(&data.trim());
     }
+}
+
+/// 編譯期寫死的伺服器設定（自架部署用）。
+///
+/// 這些不是「連線時的 fallback」，而是 `get_option()` 的 DEFAULT_SETTINGS 值 ——
+/// 也就是「設定 → 網絡」那四格會顯示、而且因為 `is_option_can_save()` 把
+/// 「等於預設值」的寫入視為 no-op，使用者改不掉（要改只能換 build）。
+///
+/// 與 `RENDEZVOUS_SERVERS` / `RS_PUB_KEY` 的分工：
+///   - `RENDEZVOUS_SERVERS`/`RS_PUB_KEY` = 客戶端**連線**時的最後 fallback
+///   - 這裡的 DEFAULT_SETTINGS = 客戶端**UI 顯示與實際使用**的設定值
+/// 兩者都要設，否則會出現「UI 空白但其實連得上」或相反的錯亂。
+fn apply_builtin_server_config() {
+    // 只在 build 時指定的話才生效；留空字串代表不預填（保持原廠行為）
+    const HOST: &str = "rd.nse.hk";
+    const RELAY: &str = "rd.nse.hk";
+    const API: &str = "https://rd.nse.hk";
+    const KEY: &str = "LXeh86YRREZkFpPgPZKtUx8g6KM34lgvgcEYDuj1eU0=";
+
+    if HOST.is_empty() {
+        return;
+    }
+    let mut defaults = config::DEFAULT_SETTINGS.write().unwrap();
+    defaults.insert("custom-rendezvous-server".to_owned(), HOST.to_owned());
+    if !RELAY.is_empty() {
+        defaults.insert("relay-server".to_owned(), RELAY.to_owned());
+    }
+    if !API.is_empty() {
+        defaults.insert("api-server".to_owned(), API.to_owned());
+    }
+    if !KEY.is_empty() {
+        defaults.insert("key".to_owned(), KEY.to_owned());
+    }
+    log::info!(
+        "builtin server config applied: host={} relay={} api={}",
+        HOST,
+        RELAY,
+        API
+    );
 }
 
 fn read_custom_client_advanced_settings(
